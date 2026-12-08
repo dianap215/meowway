@@ -71,7 +71,7 @@ async function railway(token, operation, query, variables = {}) {
   let reason = 'unavailable';
   try {
     const response = await fetch(railURL, {
-      method: "POST", headers: {"Content-Type": "application/json", "Project-Access-Token": token},
+      method: "POST", headers: {"Content-Type": "application/json", ...(token.startsWith("rlwy_wksp_") ? {Authorization: "Bearer " + token} : {"Project-Access-Token": token})},
       body: JSON.stringify({query, variables}), redirect: "manual", signal: AbortSignal.timeout(12000)
     });
     if (response.status === 429) reason = 'rateLimited';
@@ -101,14 +101,14 @@ const app = `<!doctype html>
     <header>
       <span class="brand">Meowway</span>
       <h1>Deploy to Railway</h1>
-      <p>Set up your own Meowway panel in an existing Railway environment.</p>
+      <p>Create a Railway project and deploy your own Meowway panel.</p>
     </header>
     <section class="card" aria-label="Deployment settings">
       <form>
         <div class="field">
-          <label for="token">Railway project token</label>
+          <label for="token">Railway workspace token</label>
           <input id="token" name="token" type="password" maxlength="512" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="token-help">
-          <p id="token-help" class="hint">Find it in your Railway project's Settings &rarr; Tokens.</p>
+          <p id="token-help" class="hint">Create a token in Railway Account Settings &rarr; Tokens and select your workspace. A project token also works for an existing environment.</p>
         </div>
         <div class="field">
           <label for="password">New panel password</label>
@@ -241,21 +241,32 @@ export default {
     const token = typeof input.token === 'string' ? input.token.trim() : null;
     if (typeof token !== "string" || !/^[!-~]{16,512}$/.test(token) ||
         typeof password !== "string" || password.length < 12 || password.length > 256) {
-      return json({message: "Enter a Railway project token and a password of at least 12 characters."}, 400);
+      return json({message: "Enter a Railway token and a password of at least 12 characters."}, 400);
     }
     let scope;
     try {
-      scope = await railway(token, "projectToken", "query { projectToken { projectId environmentId } }");
+      if (token.startsWith("rlwy_wksp_")) {
+        const {workspaces} = await railway(token, "apiToken", "query { apiToken { workspaces { id } } }");
+        if (workspaces?.length !== 1 || !workspaces[0].id) {
+          return json({message: "Use a token scoped to one Railway workspace."}, 422);
+        }
+        scope = {workspaceId: workspaces[0].id};
+      } else {
+        scope = await railway(token, "projectToken", "query { projectToken { projectId environmentId } }");
+      }
     } catch (error) {
       if (error.message === 'unauthorized') {
-        return json({message: "Railway rejected this token. Create a Project Token in your Railway project's Settings ? Tokens and choose the target environment."}, 422);
+        return json({message: "Railway rejected this token. Check that it is still active and was created for your workspace or project."}, 422);
       }
       if (error.message === 'rateLimited') {
         return json({message: "Railway is rate limiting requests. Wait a minute and try again."}, 429);
       }
       return json({message: "Railway's API could not validate the token right now. Try again shortly."}, 502);
     }
-    const object = env.DEPLOYMENTS.get(env.DEPLOYMENTS.idFromName(scope.projectId + ":" + scope.environmentId));
+    const deploymentKey = scope.workspaceId
+      ? "workspace:" + scope.workspaceId + ":" + user
+      : scope.projectId + ":" + scope.environmentId;
+    const object = env.DEPLOYMENTS.get(env.DEPLOYMENTS.idFromName(deploymentKey));
     return object.fetch("https://internal/deploy", {
       method: "POST", body: JSON.stringify({user, token, password, scope})
     });
@@ -273,7 +284,7 @@ export class Deployment {
     if (this.running) return json({message: "This environment is already being configured."}, 409);
     this.running = true;
     try {
-      const {user, token, password, scope} = await request.json();
+      const {user, token, password, scope: requestedScope} = await request.json();
       const existing = await this.storage.get("job");
       if (existing) {
         const message = existing.user === user && existing.origin
@@ -285,6 +296,16 @@ export class Deployment {
       await this.storage.put("job", job);
       let stage = "serviceCreate";
       try {
+        let scope = requestedScope;
+        if (scope.workspaceId) {
+          stage = "projectCreate";
+          const project = await railway(token, stage,
+            "mutation ($input: ProjectCreateInput!) { projectCreate(input: $input) { id baseEnvironmentId } }",
+            {input: {workspaceId: scope.workspaceId, name: "Meowway", defaultEnvironmentName: "production"}});
+          if (!project.id || !project.baseEnvironmentId) throw new Error("Missing project environment");
+          scope = {projectId: project.id, environmentId: project.baseEnvironmentId};
+        }
+        stage = "serviceCreate";
         const hash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(password))));
         const {id: serviceId} = await railway(token, stage,
           "mutation ($input: ServiceCreateInput!) { serviceCreate(input: $input) { id } }",
@@ -310,7 +331,10 @@ export class Deployment {
         await this.storage.put("job", {user, origin: "https://" + domain, deadline: Date.now() + 15 * 60 * 1000});
         await this.storage.setAlarm(Date.now() + 15000);
         return json({message: "Railway is building Meowway. The bot will send your panel when it is ready."}, 202);
-      } catch {
+      } catch (error) {
+        if (stage === "projectCreate" && ["unauthorized", "rateLimited"].includes(error.message)) {
+          await this.storage.delete("job");
+        }
         const hint = stage === "serviceConnect" ? " Check that Railway is connected to GitHub and can access the repository." : "";
         return json({message: "Setup stopped at " + stage + ". Check the Railway project for a partial setup." + hint}, 502);
       }

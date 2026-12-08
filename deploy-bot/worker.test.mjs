@@ -31,7 +31,8 @@ test("rejects a webhook with an invalid secret", async () => {
 test("provisions after token validation, checks health, and delivers a panel without storing credentials", async t => {
   const calls = [];
   const responses = {
-    projectToken: {projectId: "project", environmentId: "environment"},
+    apiToken: {workspaces: [{id: "workspace"}]},
+    projectCreate: {id: "project", baseEnvironmentId: "environment"},
     serviceCreate: {id: "service"}, volumeCreate: {id: "volume"},
     serviceDomainCreate: {domain: "meowway-test.up.railway.app"},
     tcpProxyCreate: {id: "tcp"}, serviceConnect: {id: "service"}, serviceInstanceDeployV2: "deployment"
@@ -45,7 +46,8 @@ test("provisions after token validation, checks health, and delivers a panel wit
     const {query, variables} = JSON.parse(options.body);
     const operation = Object.keys(responses).find(name => query.includes(name));
     calls.push(operation);
-    assert.equal(options.headers["Project-Access-Token"], "test-project-token");
+    assert.equal(options.headers.Authorization, "Bearer rlwy_wksp_test-token");
+    if (operation === "projectCreate") assert.equal(variables.input.workspaceId, "workspace");
     if (operation === "serviceCreate") {
       assert.match(variables.input.variables.PANEL_PASSWORD_HASH, /^[a-f0-9]{64}$/);
       assert.equal(variables.input.environmentId, "environment");
@@ -62,13 +64,13 @@ test("provisions after token validation, checks health, and delivers a panel wit
   const deployment = new Deployment({storage}, env);
   env.DEPLOYMENTS = {idFromName: name => name, get: () => ({fetch: (url, options) => deployment.fetch(new Request(url, options))})};
   const request = () => new Request("https://bot.example/deploy", {
-    method: "POST", body: JSON.stringify({init: init(42, Math.floor(Date.now()/1000)), token: "test-project-token", password: "example password"})
+    method: "POST", body: JSON.stringify({init: init(42, Math.floor(Date.now()/1000)), token: "rlwy_wksp_test-token", password: "example password"})
   });
   assert.equal((await worker.fetch(request(), env)).status, 202);
   assert.deepEqual(calls, Object.keys(responses));
   assert.equal((await worker.fetch(request(), env)).status, 409);
   const stored = JSON.stringify([...values]);
-  assert.ok(!stored.includes("test-project-token") && !stored.includes("example password"));
+  assert.ok(!stored.includes("rlwy_wksp_test-token") && !stored.includes("example password"));
   await deployment.alarm();
   await deployment.alarm();
   assert.equal(calls.filter(call => typeof call === "object").length, 1);
