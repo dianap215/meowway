@@ -162,9 +162,9 @@ const app = `<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1019">
+  <meta name="theme-color" content="#180e1c">
   <title>Deploy Meowway</title>
-  <link rel="stylesheet" href="/app.css?v=rain">
+  <link rel="stylesheet" href="/app.css?v=blossom">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="/app.js" defer></script>
 </head>
@@ -207,15 +207,15 @@ const app = `<!doctype html>
 const appCSS = `
 :root {
   color-scheme: dark;
-  --canvas: #0b1019;
-  --surface: #121b29;
-  --field: #0e1623;
-  --edge: #3c4d64;
-  --text: #fcf7ee;
-  --muted: #c3cddc;
-  --accent: #ffce91;
-  --accent-ink: #271a10;
-  --error: #ffc9cf;
+  --canvas: #180e1c;
+  --surface: #231526e8;
+  --field: #1b101f;
+  --edge: #8c5878;
+  --text: #fff6fb;
+  --muted: #e4cddd;
+  --accent: #ffb9d9;
+  --accent-ink: #351327;
+  --error: #ffd2d9;
   background: var(--canvas);
   color: var(--text);
   font: 16px/1.5 system-ui, sans-serif;
@@ -225,57 +225,76 @@ const appCSS = `
 body {
   margin: 0;
   min-height: 100svh;
-  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  isolation: isolate;
+  padding: max(1.25rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
 }
-main {
-  display: grid;
-  width: min(100%, 64rem);
-  margin-inline: auto;
-  border: 1px solid var(--edge);
-  border-radius: 1.15rem;
-  overflow: clip;
-  background: var(--surface);
-}
-.scene {
-  min-height: 15rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: clamp(1.1rem, 5vw, 2.2rem);
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
   background:
-    linear-gradient(180deg, #0b101912 0%, #0b10194d 30%, #0b1019f5 100%),
-    #182536 url("https://raw.githubusercontent.com/dianap215/meowway/c0e7767779514edea9f173610ce412514a32384c/deploy-bot/anime-rain.webp") 48% 47% / cover no-repeat;
+    linear-gradient(180deg, #180e1c38, #180e1c52 34%, #180e1cc9 100%),
+    var(--canvas) url("https://raw.githubusercontent.com/dianap215/meowway/a22daf7f0c92cc783154eabfcd7e6afb25333377/deploy-bot/anime-blossom.webp") center 35% / cover no-repeat;
 }
-.brand { color: var(--accent); font-size: .85rem; font-weight: 750; letter-spacing: .08em; }
-h1 { margin: .4rem 0 .55rem; line-height: 1.06; letter-spacing: -.05em; font-size: clamp(2rem, 6vw, 3.25rem); text-wrap: balance; }
+main { width: min(100%, 28rem); margin-inline: auto; }
+.scene {
+  margin: clamp(5rem, 19svh, 11rem) 0 .85rem;
+  padding: .8rem 1rem 1rem;
+  border-radius: 1rem;
+  background: linear-gradient(90deg, #180e1ced, #180e1ca8 78%, #180e1c66);
+}
+.brand { color: var(--accent); font-size: .9rem; font-weight: 750; }
+h1 { margin: .25rem 0 .5rem; line-height: 1.06; letter-spacing: -.05em; font-size: clamp(2rem, 7vw, 3rem); text-wrap: balance; }
 p { margin: 0; color: var(--muted); }
-.scene p { max-width: 33ch; }
-.card { padding: clamp(1.1rem, 4vw, 2rem); min-width: 0; }
-form { display: grid; gap: 1.1rem; }
-label { display: block; margin-bottom: .4rem; font-size: .94rem; font-weight: 700; }
-input, button { font: inherit; width: 100%; min-height: 3rem; border-radius: .65rem; }
-input { background: var(--field); border: 1px solid var(--edge); color: inherit; padding: .65rem .8rem; }
+.scene p { max-width: 35ch; }
+.card {
+  padding: clamp(1.15rem, 4vw, 1.6rem);
+  border: 1px solid #ffc2de55;
+  border-radius: 1.15rem;
+  background: var(--surface);
+  box-shadow: 0 16px 48px #16061955, inset 0 1px #fff1fa14;
+}
+form { display: grid; gap: 1.15rem; }
+label { display: block; margin-bottom: .42rem; font-size: .94rem; font-weight: 700; }
+input, button { font: inherit; width: 100%; min-height: 3rem; border-radius: .72rem; }
+input { background: var(--field); border: 1px solid var(--edge); color: inherit; padding: .65rem .85rem; }
 :where(input, button, a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .hint, .billing { font-size: .85rem; }
-.hint { margin-top: .4rem; }
-button { border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 750; padding: .65rem; cursor: pointer; touch-action: manipulation; }
-button:active { background: #eab474; }
+.hint { margin-top: .42rem; }
+button {
+  border: 1px solid #ffe2ee;
+  background: linear-gradient(135deg, #ffdbeb, #ffa3cd);
+  color: var(--accent-ink);
+  font-weight: 800;
+  padding: .65rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: inset 0 1px #ffffff80;
+}
+button:active { background: #f5a1c6; }
 button:disabled { opacity: .7; cursor: default; }
-.relay { border-block: 1px solid var(--edge); }
+.relay { border-block: 1px solid #ffc2de44; }
 .relay[open] { padding-bottom: 1rem; }
 .relay summary { min-height: 44px; padding-block: .65rem; cursor: pointer; font-weight: 650; }
+.relay summary::marker { color: var(--accent); }
 .relay a { display: inline-flex; min-height: 44px; padding-block: .55rem; align-items: center; color: var(--accent); }
 .relay label { margin-top: .85rem; }
 .billing { text-align: center; margin-top: -.6rem; }
 #status:empty { display: none; }
 form:not([hidden]) + #status:not(:empty) { margin-top: 1rem; }
-#status:not(:empty) { padding: .75rem; border-radius: .65rem; background: #253044; color: var(--text); overflow-wrap: anywhere; }
-#status[data-state="error"] { background: #3d242d; color: var(--error); }
+#status:not(:empty) { padding: .75rem; border-radius: .65rem; background: #402740; color: var(--text); overflow-wrap: anywhere; }
+#status[data-state="error"] { background: #502735; color: var(--error); }
 @media (min-width: 48rem) {
   body { display: grid; align-items: center; }
-  main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .scene { min-height: 33rem; background-position: 44% 50%; }
-  .card { align-self: center; }
+  body::before {
+    background-image:
+      linear-gradient(90deg, #180e1cd9, #180e1c3b 66%, #180e1c52),
+      url("https://raw.githubusercontent.com/dianap215/meowway/a22daf7f0c92cc783154eabfcd7e6afb25333377/deploy-bot/anime-blossom.webp");
+    background-position: center, center 35%;
+  }
+  main { margin-inline: clamp(1rem, 8vw, 8rem) auto; }
+  .scene { margin-top: 0; }
 }
 `;
 
@@ -284,8 +303,8 @@ const form = document.querySelector("form");
 const status = document.querySelector("#status");
 const webapp = window.Telegram?.WebApp;
 webapp?.ready();
-webapp?.setHeaderColor?.("#0b1019");
-webapp?.setBackgroundColor?.("#0b1019");
+webapp?.setHeaderColor?.("#180e1c");
+webapp?.setBackgroundColor?.("#180e1c");
 if (!webapp?.initData) {
   form.hidden = true;
   status.textContent = "Open this form using /deploy in the Telegram bot.";
