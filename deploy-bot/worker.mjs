@@ -382,21 +382,22 @@ export class Deployment {
     try {
       const {user, token, password, scope: requestedScope, relay, cloudflareToken} = await request.json();
       const existing = await this.storage.get("job");
-      if (existing && requestedScope.workspaceId && existing.user === user && !existing.origin &&
-          (!existing.stage || existing.stage === "projectCreate")) {
+      if (existing && requestedScope.workspaceId && existing.user === user) {
         try {
           let cursor = null;
           do {
             const projects = await railway(token, "projects",
-              "query ($workspaceId: String!, $after: String) { projects(workspaceId: $workspaceId, includeDeleted: false, first: 100, after: $after) { edges { node { name deletedAt } } pageInfo { hasNextPage endCursor } } }",
+              "query ($workspaceId: String!, $after: String) { projects(workspaceId: $workspaceId, includeDeleted: false, first: 100, after: $after) { edges { node { id name deletedAt } } pageInfo { hasNextPage endCursor } } }",
               {workspaceId: requestedScope.workspaceId, after: cursor});
-            if (projects.edges.some(({node}) => !node.deletedAt && node.name.toLowerCase() === "meowway")) {
+            if (projects.edges.some(({node}) => !node.deletedAt &&
+                (existing.projectId ? node.id === existing.projectId : node.name.toLowerCase() === "meowway"))) {
               return json({message: "Railway still lists an active Meowway project in the workspace tied to this token."}, 409);
             }
             const next = projects.pageInfo.hasNextPage ? projects.pageInfo.endCursor : null;
             if (projects.pageInfo.hasNextPage && (!next || next === cursor)) throw new Error("Incomplete project list");
             cursor = next;
           } while (cursor);
+          await this.storage.deleteAlarm();
           await this.storage.delete("job");
         } catch {
           return json({message: "Could not check the workspace for a partially created Meowway project. Try again shortly."}, 502);
@@ -459,7 +460,7 @@ export class Deployment {
         stage = "serviceInstanceDeployV2";
         await railway(token, stage,
           "mutation ($serviceId: String!, $environmentId: String!) { serviceInstanceDeployV2(serviceId: $serviceId, environmentId: $environmentId) }", target);
-        await this.storage.put("job", {user, origin: "https://" + domain, deadline: Date.now() + 15 * 60 * 1000});
+        await this.storage.put("job", {user, projectId: scope.projectId, origin: "https://" + domain, deadline: Date.now() + 15 * 60 * 1000});
         await this.storage.setAlarm(Date.now() + 15000);
         return json({message: "Railway is building Meowway. The bot will send your panel when it is ready."}, 202);
       } catch (error) {

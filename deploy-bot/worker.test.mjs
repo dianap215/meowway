@@ -70,6 +70,12 @@ test("provisions and delivers a panel " + (withRelay ? "with a Cloudflare relay"
       return Response.json({success: true, result});
     }
     const {query, variables} = JSON.parse(options.body);
+    if (query.includes("projects(workspaceId:")) {
+      return Response.json({data: {projects: {
+        edges: [{node: {id: "project", name: "Meowway", deletedAt: null}}],
+        pageInfo: {hasNextPage: false}
+      }}});
+    }
     const operation = Object.keys(responses).find(name => query.includes(name));
     calls.push(operation);
     assert.equal(options.headers.Authorization, "Bearer rlwy_wksp_test-token");
