@@ -62,7 +62,7 @@ async function body(request) {
 async function telegram(env, method, data) {
   const response = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/" + method, {
     method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(data), redirect: "error", signal: AbortSignal.timeout(8000)
+    body: JSON.stringify(data), redirect: "manual", signal: AbortSignal.timeout(8000)
   });
   if (!response.ok || !(await response.json()).ok) throw new Error("Telegram request failed");
 }
@@ -71,7 +71,7 @@ async function railway(token, operation, query, variables = {}) {
   try {
     const response = await fetch(railURL, {
       method: "POST", headers: {"Content-Type": "application/json", "Project-Access-Token": token},
-      body: JSON.stringify({query, variables}), redirect: "error", signal: AbortSignal.timeout(12000)
+      body: JSON.stringify({query, variables}), redirect: "manual", signal: AbortSignal.timeout(12000)
     });
     const result = await response.json();
     if (response.ok && !result.errors?.length && result.data?.[operation] != null) return result.data[operation];
@@ -234,7 +234,7 @@ export class Deployment {
     if (!job?.origin || job.notified) return;
     let healthy = false;
     try {
-      const response = await fetch(job.origin + "/health", {redirect: "error", signal: AbortSignal.timeout(8000)});
+      const response = await fetch(job.origin + "/health", {redirect: "manual", signal: AbortSignal.timeout(8000)});
       healthy = response.ok && (await response.text()).trim() === "ok";
     } catch {
       // Railway may still be starting or provisioning TLS.
