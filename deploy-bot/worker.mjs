@@ -294,14 +294,19 @@ export class Deployment {
       if (existing && requestedScope.workspaceId && existing.user === user && !existing.origin &&
           (!existing.stage || existing.stage === "projectCreate")) {
         try {
-          const projects = await railway(token, "projects",
-            "query ($workspaceId: String!) { projects(workspaceId: $workspaceId, first: 100) { edges { node { name } } pageInfo { hasNextPage } } }",
-            {workspaceId: requestedScope.workspaceId});
-          if (!projects.pageInfo.hasNextPage && !projects.edges.some(({node}) => node.name.toLowerCase() === "meowway")) {
-            await this.storage.delete("job");
-          } else {
-            return json({message: "Railway may already have created a Meowway project. Check the workspace before retrying."}, 409);
-          }
+          let cursor = null;
+          do {
+            const projects = await railway(token, "projects",
+              "query ($workspaceId: String!, $after: String) { projects(workspaceId: $workspaceId, includeDeleted: false, first: 100, after: $after) { edges { node { name deletedAt } } pageInfo { hasNextPage endCursor } } }",
+              {workspaceId: requestedScope.workspaceId, after: cursor});
+            if (projects.edges.some(({node}) => !node.deletedAt && node.name.toLowerCase() === "meowway")) {
+              return json({message: "Railway still lists an active Meowway project in the workspace tied to this token."}, 409);
+            }
+            const next = projects.pageInfo.hasNextPage ? projects.pageInfo.endCursor : null;
+            if (projects.pageInfo.hasNextPage && (!next || next === cursor)) throw new Error("Incomplete project list");
+            cursor = next;
+          } while (cursor);
+          await this.storage.delete("job");
         } catch {
           return json({message: "Could not check the workspace for a partially created Meowway project. Try again shortly."}, 502);
         }
