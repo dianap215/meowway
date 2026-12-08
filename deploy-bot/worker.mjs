@@ -77,7 +77,7 @@ async function railway(token, operation, query, variables = {}) {
     if (response.status === 429) reason = 'rateLimited';
     if (response.status === 401 || response.status === 403) reason = 'unauthorized';
     const result = await response.json();
-    if (response.ok && result.errors?.some(error => /^not authorized$|unauthenticated|invalid token/i.test(error.message ?? ''))) reason = 'unauthorized';
+    if (response.ok && result.errors?.some(error => /^not authorized$|unauthenticated|invalid token|^project token not found$/i.test(error.message ?? ''))) reason = 'unauthorized';
     if (response.ok && !result.errors?.length && result.data?.[operation] != null) return result.data[operation];
   } catch {
     // Upstream errors can contain private details. Return only the failed step.
