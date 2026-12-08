@@ -69,6 +69,7 @@ async function telegram(env, method, data) {
 
 async function railway(token, operation, query, variables = {}) {
   let reason = 'unavailable';
+  let traceId;
   try {
     const response = await fetch(railURL, {
       method: "POST", headers: {"Content-Type": "application/json", ...(token.startsWith("rlwy_wksp_") ? {Authorization: "Bearer " + token} : {"Project-Access-Token": token})},
@@ -77,12 +78,16 @@ async function railway(token, operation, query, variables = {}) {
     if (response.status === 429) reason = 'rateLimited';
     if (response.status === 401 || response.status === 403) reason = 'unauthorized';
     const result = await response.json();
+    const failure = result.errors?.[0];
+    const trace = failure?.extensions?.traceId;
+    if (typeof trace === "string" && /^[-a-zA-Z0-9]{1,64}$/.test(trace)) traceId = trace;
+    if (/project limit|maximum number of projects|upgrade your plan/i.test(failure?.message ?? "")) reason = "projectLimit";
     if (response.ok && result.errors?.some(error => /^not authorized$|unauthenticated|invalid token|^project token not found$/i.test(error.message ?? ''))) reason = 'unauthorized';
     if (response.ok && !result.errors?.length && result.data?.[operation] != null) return result.data[operation];
   } catch {
     // Upstream errors can contain private details. Return only the failed step.
   }
-  throw new Error(reason);
+  throw Object.assign(new Error(reason), {traceId});
 }
 
 const app = `<!doctype html>
@@ -286,7 +291,21 @@ export class Deployment {
     try {
       const {user, token, password, scope: requestedScope} = await request.json();
       const existing = await this.storage.get("job");
-      if (existing) {
+      if (existing && requestedScope.workspaceId && existing.user === user && !existing.origin &&
+          (!existing.stage || existing.stage === "projectCreate")) {
+        try {
+          const projects = await railway(token, "projects",
+            "query ($workspaceId: String!) { projects(workspaceId: $workspaceId, first: 100) { edges { node { name } } pageInfo { hasNextPage } } }",
+            {workspaceId: requestedScope.workspaceId});
+          if (!projects.pageInfo.hasNextPage && !projects.edges.some(({node}) => node.name.toLowerCase() === "meowway")) {
+            await this.storage.delete("job");
+          } else {
+            return json({message: "Railway may already have created a Meowway project. Check the workspace before retrying."}, 409);
+          }
+        } catch {
+          return json({message: "Could not check the workspace for a partially created Meowway project. Try again shortly."}, 502);
+        }
+      } else if (existing) {
         const message = existing.user === user && existing.origin
           ? "This environment already has a deployment request. Check Telegram for its status."
           : "This environment already has a request. Check its Meowway service in Railway.";
@@ -299,11 +318,15 @@ export class Deployment {
         let scope = requestedScope;
         if (scope.workspaceId) {
           stage = "projectCreate";
+          await this.storage.put("job", {user, stage});
           const project = await railway(token, stage,
-            "mutation ($input: ProjectCreateInput!) { projectCreate(input: $input) { id baseEnvironmentId } }",
+            "mutation ($input: ProjectCreateInput!) { projectCreate(input: $input) { id baseEnvironmentId environments(first: 10) { edges { node { id name } } } } }",
             {input: {workspaceId: scope.workspaceId, name: "Meowway", defaultEnvironmentName: "production"}});
-          if (!project.id || !project.baseEnvironmentId) throw new Error("Missing project environment");
-          scope = {projectId: project.id, environmentId: project.baseEnvironmentId};
+          const environmentId = project.baseEnvironmentId ??
+            project.environments?.edges.find(({node}) => node.name.toLowerCase() === "production")?.node.id;
+          if (!project.id || !environmentId) throw new Error("Missing project environment");
+          scope = {projectId: project.id, environmentId};
+          await this.storage.put("job", {user, stage: "serviceCreate", projectId: project.id});
         }
         stage = "serviceCreate";
         const hash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(password))));
@@ -332,11 +355,18 @@ export class Deployment {
         await this.storage.setAlarm(Date.now() + 15000);
         return json({message: "Railway is building Meowway. The bot will send your panel when it is ready."}, 202);
       } catch (error) {
-        if (stage === "projectCreate" && ["unauthorized", "rateLimited"].includes(error.message)) {
+        if (stage === "projectCreate" && ["unauthorized", "rateLimited", "projectLimit"].includes(error.message)) {
           await this.storage.delete("job");
         }
-        const hint = stage === "serviceConnect" ? " Check that Railway is connected to GitHub and can access the repository." : "";
-        return json({message: "Setup stopped at " + stage + ". Check the Railway project for a partial setup." + hint}, 502);
+        const reasons = {
+          unauthorized: " Railway denied the request. Check the workspace token's permissions.",
+          rateLimited: " Railway rate limited the request. Wait a minute before retrying.",
+          projectLimit: " Railway reported a project or plan limit.",
+          "Missing project environment": " Railway returned no production environment ID."
+        };
+        const hint = reasons[error.message] ?? (stage === "serviceConnect" ? " Check that Railway can access the GitHub repository." : "");
+        const trace = error.traceId ? " Railway trace ID " + error.traceId + "." : "";
+        return json({message: "Setup stopped at " + stage + ". Check the Railway project for a partial setup." + hint + trace}, 502);
       }
     } finally {
       this.running = false;
