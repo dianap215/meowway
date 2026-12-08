@@ -58,7 +58,15 @@ function renderMetrics(status) {
   $('memory-detail').textContent = Number.isFinite(resources?.memory_used)
     ? (resources.memory_used / 1048576).toLocaleString(undefined, {maximumFractionDigits: 1}) + ' MiB used' : '';
   $('sponsor-badge').textContent = settings.enabled
-    ? (settings.channel ? '@' + settings.channel : 'Enabled') : 'Disabled';
+    ? (settings.channel ? '@' + settings.channel : 'Configured') : 'Disabled';
+  const sponsorMessages = {
+    ready: 'Telegram promotion transport ready. Check channel delivery in Telegram.',
+    failed: 'Telegram promotion transport failed. Check the deployment logs.',
+    disabled: 'Telegram promotion transport is inactive. Check the deployment logs.',
+    starting: 'Connecting to Telegram’s promotion transport…'
+  };
+  $('sponsor-detail').textContent = settings.enabled
+    ? sponsorMessages[status.sponsorship_transport] || 'Promotion transport status unavailable.' : '';
   $('total-usage').textContent = Number.isFinite(usage?.total_bytes)
     ? (usage.total_bytes / 1e9).toLocaleString(undefined, {maximumFractionDigits: 3}) + ' GB' : '\u2014';
   $('usage-period').textContent = usage

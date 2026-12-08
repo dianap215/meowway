@@ -124,6 +124,28 @@ def count_web_clients():
         connection.close()
 
 
+def sponsorship_transport():
+    connection = http.client.HTTPConnection("127.0.0.1", int(os.environ.get("TELEMT_API_PORT", "9091")), timeout=1)
+    try:
+        connection.request("GET", "/v1/runtime/initialization")
+        response = connection.getresponse()
+        if response.status != 200:
+            return "unknown"
+        data = json.loads(response.read(65536))["data"]
+        status = data["me"]["status"]
+        return {
+            "pending": "starting",
+            "initializing": "starting",
+            "ready": "ready",
+            "failed": "failed",
+            "skipped": "disabled",
+        }.get(status, "unknown")
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        return "unknown"
+    finally:
+        connection.close()
+
+
 def validate_bridge(data):
     if not isinstance(data, dict):
         raise ValueError("Invalid bridge settings")
@@ -506,6 +528,7 @@ class Proxy:
 
     def status(self):
         self.sample_usage()
+        settings = self.settings
         key, host = decode_secret(self.secret)
         public_host = self.network.host
         public_port = str(self.network.public_port) if self.network.public_port else ""
@@ -514,7 +537,8 @@ class Proxy:
         web_params = f"server={urlsplit(self.bridge['worker_url']).hostname or ''}&secret=dd{key.hex()}"
         return {"running": self.ready(), "engine": "Telemt",
                 "uptime": int(time.time() - self.started), "host": public_host, "port": public_port,
-                "tls_host": host, "settings": self.settings,
+                "tls_host": host, "settings": settings,
+                "sponsorship_transport": sponsorship_transport() if settings["enabled"] else "disabled",
                 "tg_link": "tg://proxy?" + params if public_host else "", "web_link": "https://t.me/proxy?" + params if public_host else "",
                 "network_ready": bool(public_host),
                 "registration_secret": key.hex(),
