@@ -164,7 +164,7 @@ const app = `<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#180e1c">
   <title>Deploy Meowway</title>
-  <link rel="stylesheet" href="/app.css?v=blossom">
+  <link rel="stylesheet" href="/app.css?v=knight">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="/app.js" defer></script>
 </head>
@@ -235,7 +235,7 @@ body::before {
   z-index: -1;
   background:
     linear-gradient(180deg, #180e1c38, #180e1c52 34%, #180e1cc9 100%),
-    var(--canvas) url("https://raw.githubusercontent.com/dianap215/meowway/a22daf7f0c92cc783154eabfcd7e6afb25333377/deploy-bot/anime-blossom.webp") center 35% / cover no-repeat;
+    var(--canvas) url("https://raw.githubusercontent.com/dianap215/meowway/4136401f8ddc01de6193c152fd2e336a07c0ac31/deploy-bot/anime-knight.webp") center 35% / cover no-repeat;
 }
 main { width: min(100%, 28rem); margin-inline: auto; }
 .scene {
@@ -290,7 +290,7 @@ form:not([hidden]) + #status:not(:empty) { margin-top: 1rem; }
   body::before {
     background-image:
       linear-gradient(90deg, #180e1cd9, #180e1c3b 66%, #180e1c52),
-      url("https://raw.githubusercontent.com/dianap215/meowway/a22daf7f0c92cc783154eabfcd7e6afb25333377/deploy-bot/anime-blossom.webp");
+      url("https://raw.githubusercontent.com/dianap215/meowway/4136401f8ddc01de6193c152fd2e336a07c0ac31/deploy-bot/anime-knight.webp");
     background-position: center, center 35%;
   }
   main { margin-inline: clamp(1rem, 8vw, 8rem) auto; }
