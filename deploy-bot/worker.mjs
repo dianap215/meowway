@@ -148,6 +148,15 @@ async function deployRelay(token, account, origin) {
   return {url: "https://" + name + "." + account.subdomain + ".workers.dev", bridgeToken};
 }
 
+const cloudflareTokenTemplate = new URL("https://dash.cloudflare.com/profile/api-tokens");
+cloudflareTokenTemplate.searchParams.set("permissionGroupKeys", JSON.stringify([
+  {key: "workers_scripts", type: "edit"},
+  {key: "account_settings", type: "read"}
+]));
+cloudflareTokenTemplate.searchParams.set("accountId", "*");
+cloudflareTokenTemplate.searchParams.set("zoneId", "all");
+cloudflareTokenTemplate.searchParams.set("name", "Meowway Relay");
+
 const app = `<!doctype html>
 <html lang="en">
 <head>
@@ -180,8 +189,8 @@ const app = `<!doctype html>
         </div>
         <details class="relay">
           <summary>Add Cloudflare relay</summary>
-          <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener noreferrer">Create a Cloudflare API token</a>
-          <p class="hint" id="cloudflare-help">Choose one account and grant Workers Scripts Edit and Account Settings Read. Enable its workers.dev subdomain in Workers &amp; Pages.</p>
+          <a href="${cloudflareTokenTemplate.href.replaceAll("&", "&amp;")}" target="_blank" rel="noopener noreferrer">Create a Cloudflare API token</a>
+          <p class="hint" id="cloudflare-help">The link preselects the relay permissions. Choose your Cloudflare account, create the token, and paste it here. Your account needs a workers.dev subdomain.</p>
           <label for="cloudflare-token">Cloudflare API token</label>
           <input id="cloudflare-token" name="cloudflareToken" type="password" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="cloudflare-help">
           <p class="hint">Leave blank to deploy Railway only.</p>
