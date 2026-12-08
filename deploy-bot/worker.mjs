@@ -162,18 +162,18 @@ const app = `<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111019">
+  <meta name="theme-color" content="#0b1019">
   <title>Deploy Meowway</title>
-  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/app.css?v=rain">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
   <main>
-    <header>
+    <header class="scene">
       <span class="brand">Meowway</span>
       <h1>Deploy to Railway</h1>
-      <p>Create a Railway project and deploy your own Meowway panel.</p>
+      <p>Deploy your Meowway panel with an optional Cloudflare relay.</p>
     </header>
     <section class="card" aria-label="Deployment settings">
       <form>
@@ -207,8 +207,17 @@ const app = `<!doctype html>
 const appCSS = `
 :root {
   color-scheme: dark;
-  background: #111019;
-  color: #f7f3ff;
+  --canvas: #0b1019;
+  --surface: #121b29;
+  --field: #0e1623;
+  --edge: #3c4d64;
+  --text: #fcf7ee;
+  --muted: #c3cddc;
+  --accent: #ffce91;
+  --accent-ink: #271a10;
+  --error: #ffc9cf;
+  background: var(--canvas);
+  color: var(--text);
   font: 16px/1.5 system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -216,34 +225,58 @@ const appCSS = `
 body {
   margin: 0;
   min-height: 100svh;
-  background: radial-gradient(ellipse at 50% 0, #281d3d 0, #111019 42rem);
-  padding: max(2rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
 }
-main { width: min(100%, 28rem); margin-inline: auto; }
-header { padding: .5rem .25rem 1.4rem; }
-.brand { color: #cfb8ff; font-size: .9rem; font-weight: 700; }
-h1 { margin: .4rem 0 .45rem; line-height: 1.05; letter-spacing: -.045em; font-size: clamp(2rem, 8vw, 2.8rem); }
-p { margin: 0; color: #c1b6d2; }
-.card { padding: clamp(1rem, 4vw, 1.4rem); background: #1d1828; border: 1px solid #40344f; border-radius: 1.25rem; }
-form { display: grid; gap: 1.15rem; }
-label { display: block; margin-bottom: .35rem; font-size: .92rem; font-weight: 650; }
-input, button { font: inherit; width: 100%; min-height: 3rem; border-radius: .7rem; }
-input { background: #14101c; border: 1px solid #574767; color: inherit; padding: .65rem .8rem; }
-input:focus-visible, button:focus-visible { outline: 2px solid #d5c1ff; outline-offset: 3px; }
-.hint, .billing { font-size: .82rem; }
-.hint { margin-top: .38rem; }
-button { border: 0; background: #ccb3ff; color: #211431; font-weight: 750; padding: .65rem; cursor: pointer; touch-action: manipulation; }
-button:active { background: #bda0f6; }
+main {
+  display: grid;
+  width: min(100%, 64rem);
+  margin-inline: auto;
+  border: 1px solid var(--edge);
+  border-radius: 1.15rem;
+  overflow: clip;
+  background: var(--surface);
+}
+.scene {
+  min-height: 15rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: clamp(1.1rem, 5vw, 2.2rem);
+  background:
+    linear-gradient(180deg, #0b101912 0%, #0b10194d 30%, #0b1019f5 100%),
+    #182536 url("https://raw.githubusercontent.com/dianap215/meowway/c0e7767779514edea9f173610ce412514a32384c/deploy-bot/anime-rain.webp") 48% 47% / cover no-repeat;
+}
+.brand { color: var(--accent); font-size: .85rem; font-weight: 750; letter-spacing: .08em; }
+h1 { margin: .4rem 0 .55rem; line-height: 1.06; letter-spacing: -.05em; font-size: clamp(2rem, 6vw, 3.25rem); text-wrap: balance; }
+p { margin: 0; color: var(--muted); }
+.scene p { max-width: 33ch; }
+.card { padding: clamp(1.1rem, 4vw, 2rem); min-width: 0; }
+form { display: grid; gap: 1.1rem; }
+label { display: block; margin-bottom: .4rem; font-size: .94rem; font-weight: 700; }
+input, button { font: inherit; width: 100%; min-height: 3rem; border-radius: .65rem; }
+input { background: var(--field); border: 1px solid var(--edge); color: inherit; padding: .65rem .8rem; }
+:where(input, button, a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.hint, .billing { font-size: .85rem; }
+.hint { margin-top: .4rem; }
+button { border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 750; padding: .65rem; cursor: pointer; touch-action: manipulation; }
+button:active { background: #eab474; }
 button:disabled { opacity: .7; cursor: default; }
-.relay { border-top: 1px solid #40344f; padding-top: .75rem; }
-.relay summary { cursor: pointer; font-weight: 650; }
-.relay a { display: inline-block; margin-top: .5rem; color: #d5c1ff; }
-.relay label { margin-top: .75rem; }
-.billing { text-align: center; margin-top: -.65rem; }
+.relay { border-block: 1px solid var(--edge); }
+.relay[open] { padding-bottom: 1rem; }
+.relay summary { min-height: 44px; padding-block: .65rem; cursor: pointer; font-weight: 650; }
+.relay a { display: inline-flex; min-height: 44px; padding-block: .55rem; align-items: center; color: var(--accent); }
+.relay label { margin-top: .85rem; }
+.billing { text-align: center; margin-top: -.6rem; }
 #status:empty { display: none; }
 form:not([hidden]) + #status:not(:empty) { margin-top: 1rem; }
-#status:not(:empty) { padding: .75rem; border-radius: .65rem; background: #292137; color: #e7d8ff; overflow-wrap: anywhere; }
-#status[data-state="error"] { background: #38212d; color: #ffc7d0; }
+#status:not(:empty) { padding: .75rem; border-radius: .65rem; background: #253044; color: var(--text); overflow-wrap: anywhere; }
+#status[data-state="error"] { background: #3d242d; color: var(--error); }
+@media (min-width: 48rem) {
+  body { display: grid; align-items: center; }
+  main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .scene { min-height: 33rem; background-position: 44% 50%; }
+  .card { align-self: center; }
+}
 `;
 
 const appJS = `
@@ -251,8 +284,8 @@ const form = document.querySelector("form");
 const status = document.querySelector("#status");
 const webapp = window.Telegram?.WebApp;
 webapp?.ready();
-webapp?.setHeaderColor?.("#111019");
-webapp?.setBackgroundColor?.("#111019");
+webapp?.setHeaderColor?.("#0b1019");
+webapp?.setBackgroundColor?.("#0b1019");
 if (!webapp?.initData) {
   form.hidden = true;
   status.textContent = "Open this form using /deploy in the Telegram bot.";
@@ -289,7 +322,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/") {
       return new Response(app, {headers: {
         "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
-        "Content-Security-Policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'",
+        "Content-Security-Policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'self'; img-src https://raw.githubusercontent.com; connect-src 'self'; base-uri 'none'; form-action 'none'",
         "Referrer-Policy": "no-referrer"
       }});
     }
