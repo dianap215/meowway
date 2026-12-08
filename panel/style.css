@@ -29,6 +29,19 @@ input:not([type="checkbox"]), textarea { width: 100%; }
 input[type="checkbox"] { margin: 0; accent-color: #a9c9ff; }
 button { background: #273548; color: inherit; cursor: pointer; }
 button:disabled { opacity: .55; cursor: default; }
+.channel-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .5rem .85rem;
+  border: 1px solid #455367;
+  border-radius: .45rem;
+  background: #273548;
+  color: inherit;
+  text-decoration: none;
+}
+.channel-links a:hover { background: #34465d; }
 form > button { justify-self: start; }
 a { color: #b1ccff; }
 :focus-visible { outline: 2px solid #b1ccff; outline-offset: 2px; }
