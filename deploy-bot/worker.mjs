@@ -68,17 +68,21 @@ async function telegram(env, method, data) {
 }
 
 async function railway(token, operation, query, variables = {}) {
+  let reason = 'unavailable';
   try {
     const response = await fetch(railURL, {
       method: "POST", headers: {"Content-Type": "application/json", "Project-Access-Token": token},
       body: JSON.stringify({query, variables}), redirect: "manual", signal: AbortSignal.timeout(12000)
     });
+    if (response.status === 429) reason = 'rateLimited';
+    if (response.status === 401 || response.status === 403) reason = 'unauthorized';
     const result = await response.json();
+    if (response.ok && result.errors?.some(error => /^not authorized$|unauthenticated|invalid token/i.test(error.message ?? ''))) reason = 'unauthorized';
     if (response.ok && !result.errors?.length && result.data?.[operation] != null) return result.data[operation];
   } catch {
     // Upstream errors can contain private details. Return only the failed step.
   }
-  throw new Error(operation);
+  throw new Error(reason);
 }
 
 const app = `<!doctype html>
@@ -233,7 +237,8 @@ export default {
     }
     const user = await telegramUser(input?.init, env.TELEGRAM_BOT_TOKEN);
     if (!user) return json({message: "Reopen the form from Telegram and try again."}, 401);
-    const {token, password} = input;
+    const {password} = input;
+    const token = typeof input.token === 'string' ? input.token.trim() : null;
     if (typeof token !== "string" || !/^[!-~]{16,512}$/.test(token) ||
         typeof password !== "string" || password.length < 12 || password.length > 256) {
       return json({message: "Enter a Railway project token and a password of at least 12 characters."}, 400);
@@ -241,8 +246,14 @@ export default {
     let scope;
     try {
       scope = await railway(token, "projectToken", "query { projectToken { projectId environmentId } }");
-    } catch {
-      return json({message: "Railway couldn’t validate this project token. Check its environment and try again."}, 422);
+    } catch (error) {
+      if (error.message === 'unauthorized') {
+        return json({message: "Railway rejected this token. Create a Project Token in your Railway project's Settings ? Tokens and choose the target environment."}, 422);
+      }
+      if (error.message === 'rateLimited') {
+        return json({message: "Railway is rate limiting requests. Wait a minute and try again."}, 429);
+      }
+      return json({message: "Railway's API could not validate the token right now. Try again shortly."}, 502);
     }
     const object = env.DEPLOYMENTS.get(env.DEPLOYMENTS.idFromName(scope.projectId + ":" + scope.environmentId));
     return object.fetch("https://internal/deploy", {
