@@ -35,6 +35,7 @@ test("provisions and delivers a panel " + (withRelay ? "with a Cloudflare relay"
   const cloudflareAccount = "a".repeat(32);
   let bridgeToken;
   let relayURL;
+  let deletedAt = null;
   const calls = [];
   const responses = {
     apiToken: {workspaces: [{id: "workspace"}]},
@@ -72,7 +73,7 @@ test("provisions and delivers a panel " + (withRelay ? "with a Cloudflare relay"
     const {query, variables} = JSON.parse(options.body);
     if (query.includes("projects(workspaceId:")) {
       return Response.json({data: {projects: {
-        edges: [{node: {id: "project", name: "Meowway", deletedAt: null}}],
+        edges: [{node: {id: "project", name: "Meowway", deletedAt}}],
         pageInfo: {hasNextPage: false}
       }}});
     }
@@ -95,7 +96,9 @@ test("provisions and delivers a panel " + (withRelay ? "with a Cloudflare relay"
   const storage = {
     get: async key => values.get(key),
     put: async (key, value) => values.set(key, value),
-    setAlarm: async time => values.set("alarm", time)
+    setAlarm: async time => values.set("alarm", time),
+    delete: async key => values.delete(key),
+    deleteAlarm: async () => values.delete("alarm")
   };
   const env = {TELEGRAM_BOT_TOKEN: token, TELEGRAM_WEBHOOK_SECRET: "secret"};
   const deployment = new Deployment({storage}, env);
@@ -112,5 +115,8 @@ test("provisions and delivers a panel " + (withRelay ? "with a Cloudflare relay"
   await deployment.alarm();
   assert.equal(calls.filter(call => typeof call === "object").length, 1);
   assert.equal(calls.at(-1).reply_markup.inline_keyboard[0][0].url, "https://meowway-test.up.railway.app/panel/");
+  deletedAt = "2026-12-08T00:00:00Z";
+  assert.equal((await worker.fetch(request(), env)).status, 202);
+  assert.equal(calls.filter(call => call === "projectCreate").length, 2);
 });
 }
