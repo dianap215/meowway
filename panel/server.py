@@ -340,7 +340,15 @@ class Proxy:
             saved = json.loads(self.bridge_path.read_text())
             self.bridge = {**validate_bridge(saved), "token": saved["token"]}
         else:
-            self.bridge = {**validate_bridge({}), "token": secrets.token_urlsafe(32)}
+            relay_url = os.environ.get("MEOWWAY_RELAY_URL", "")
+            relay_token = os.environ.get("MEOWWAY_RELAY_TOKEN", "")
+            initial = {}
+            if relay_url or relay_token:
+                if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", relay_token):
+                    raise ValueError("Invalid deployment relay token")
+                initial = validate_bridge({"worker_url": relay_url, "enabled": True})
+                initial = validate_bridge({**initial, "public_ip": socket.gethostbyname(urlsplit(initial["worker_url"]).hostname)})
+            self.bridge = {**validate_bridge(initial), "token": relay_token or secrets.token_urlsafe(32)}
             write_private_json(self.bridge_path, self.bridge)
 
     def worker_name(self):

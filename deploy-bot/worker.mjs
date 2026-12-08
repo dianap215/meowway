@@ -83,11 +83,69 @@ async function railway(token, operation, query, variables = {}) {
     if (typeof trace === "string" && /^[-a-zA-Z0-9]{1,64}$/.test(trace)) traceId = trace;
     if (/project limit|maximum number of projects|upgrade your plan/i.test(failure?.message ?? "")) reason = "projectLimit";
     if (response.ok && result.errors?.some(error => /^not authorized$|unauthenticated|invalid token|^project token not found$/i.test(error.message ?? ''))) reason = 'unauthorized';
-    if (response.ok && !result.errors?.length && result.data?.[operation] != null) return result.data[operation];
+    if (response.ok && !result.errors?.length && result.data?.[operation] != null) {
+      if (operation === "relayURL" && (result.data.relayURL !== true || result.data.relaySecret !== true)) {
+        throw new Error("Railway did not save relay configuration");
+      }
+      return result.data[operation];
+    }
   } catch {
     // Upstream errors can contain private details. Return only the failed step.
   }
   throw Object.assign(new Error(reason), {traceId});
+}
+
+const relayRevision = "0821f47aa81b3bc0e80983a5eedfa8b06e38ab62";
+const relayDigest = "0651f916a8da854078421e1d34b2f06f22231226a5489c13c168b8139580ac73";
+
+async function cloudflare(token, path, method = "GET", body) {
+  const headers = {Authorization: "Bearer " + token};
+  if (typeof body === "string") headers["Content-Type"] = "application/json";
+  const response = await fetch("https://api.cloudflare.com/client/v4" + path, {
+    method, headers, body, redirect: "manual", signal: AbortSignal.timeout(12000)
+  });
+  const result = await response.json();
+  if (!response.ok || !result.success) throw new Error("Cloudflare request failed");
+  return result.result;
+}
+
+async function relayAccount(token) {
+  const accounts = await cloudflare(token, "/accounts?per_page=5");
+  if (accounts?.length !== 1 || !/^[a-f0-9]{32}$/i.test(accounts[0].id)) {
+    throw new Error("Scope the Cloudflare API token to one account.");
+  }
+  const accountId = accounts[0].id;
+  const {subdomain} = await cloudflare(token, "/accounts/" + accountId + "/workers/subdomain");
+  if (!/^[a-z0-9-]+$/.test(subdomain ?? "")) throw new Error("Enable your workers.dev subdomain first.");
+  return {accountId, subdomain};
+}
+
+async function deployRelay(token, account, origin) {
+  const sourceURL = "https://raw.githubusercontent.com/" + repo + "/" + relayRevision + "/bridge/worker-core.mjs";
+  const response = await fetch(sourceURL, {redirect: "manual", signal: AbortSignal.timeout(12000)});
+  if (!response.ok) throw new Error("Relay source unavailable");
+  const source = await response.arrayBuffer();
+  if (hex(new Uint8Array(await crypto.subtle.digest("SHA-256", source))) !== relayDigest) {
+    throw new Error("Relay source integrity check failed");
+  }
+  const bridgeToken = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const name = "meowway-" + hex(crypto.getRandomValues(new Uint8Array(8)));
+  const metadata = {
+    main_module: "worker.mjs", compatibility_date: "2026-12-08",
+    bindings: [
+      {type: "plain_text", name: "UPSTREAM_ORIGIN", text: origin},
+      {type: "secret_text", name: "BRIDGE_TOKEN", text: bridgeToken}
+    ]
+  };
+  const upload = new FormData();
+  upload.append("metadata", new Blob([JSON.stringify(metadata)], {type: "application/json"}));
+  upload.append("worker.mjs", new Blob([
+    new TextDecoder().decode(source), "\nexport default { fetch: createBridgeHandler() };\n"
+  ], {type: "application/javascript+module"}), "worker.mjs");
+  const path = "/accounts/" + account.accountId + "/workers/scripts/" + name;
+  await cloudflare(token, path, "PUT", upload);
+  await cloudflare(token, path + "/subdomain", "POST", JSON.stringify({enabled: true, previews_enabled: false}));
+  return {url: "https://" + name + "." + account.subdomain + ".workers.dev", bridgeToken};
 }
 
 const app = `<!doctype html>
@@ -120,6 +178,14 @@ const app = `<!doctype html>
           <input id="password" name="password" type="password" minlength="12" maxlength="256" required autocomplete="new-password" aria-describedby="password-help">
           <p id="password-help" class="hint">At least 12 characters. You'll use it to sign in.</p>
         </div>
+        <details class="relay">
+          <summary>Add Cloudflare relay</summary>
+          <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener noreferrer">Create a Cloudflare API token</a>
+          <p class="hint" id="cloudflare-help">Choose one account and grant Workers Scripts Edit and Account Settings Read. Enable its workers.dev subdomain in Workers &amp; Pages.</p>
+          <label for="cloudflare-token">Cloudflare API token</label>
+          <input id="cloudflare-token" name="cloudflareToken" type="password" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="cloudflare-help">
+          <p class="hint">Leave blank to deploy Railway only.</p>
+        </details>
         <button type="submit">Deploy Meowway</button>
         <p class="billing">Railway usage charges may apply.</p>
       </form>
@@ -160,6 +226,10 @@ input:focus-visible, button:focus-visible { outline: 2px solid #d5c1ff; outline-
 button { border: 0; background: #ccb3ff; color: #211431; font-weight: 750; padding: .65rem; cursor: pointer; touch-action: manipulation; }
 button:active { background: #bda0f6; }
 button:disabled { opacity: .7; cursor: default; }
+.relay { border-top: 1px solid #40344f; padding-top: .75rem; }
+.relay summary { cursor: pointer; font-weight: 650; }
+.relay a { display: inline-block; margin-top: .5rem; color: #d5c1ff; }
+.relay label { margin-top: .75rem; }
 .billing { text-align: center; margin-top: -.65rem; }
 #status:empty { display: none; }
 form:not([hidden]) + #status:not(:empty) { margin-top: 1rem; }
@@ -190,7 +260,7 @@ form.addEventListener("submit", async event => {
   try {
     const response = await fetch("/deploy", {
       method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({init: webapp.initData, token: data.get("token"), password: data.get("password")})
+      body: JSON.stringify({init: webapp.initData, token: data.get("token"), password: data.get("password"), cloudflareToken: data.get("cloudflareToken")})
     });
     status.textContent = (await response.json()).message;
     status.dataset.state = response.ok ? "success" : "error";
@@ -243,6 +313,7 @@ export default {
     const user = await telegramUser(input?.init, env.TELEGRAM_BOT_TOKEN);
     if (!user) return json({message: "Reopen the form from Telegram and try again."}, 401);
     const {password} = input;
+    const cloudflareToken = typeof input.cloudflareToken === "string" ? input.cloudflareToken.trim() : "";
     const token = typeof input.token === 'string' ? input.token.trim() : null;
     if (typeof token !== "string" || !/^[!-~]{16,512}$/.test(token) ||
         typeof password !== "string" || password.length < 12 || password.length > 256) {
@@ -268,12 +339,23 @@ export default {
       }
       return json({message: "Railway's API could not validate the token right now. Try again shortly."}, 502);
     }
+    let relay = null;
+    if (cloudflareToken) {
+      if (!/^[A-Za-z0-9_-]{20,512}$/.test(cloudflareToken)) {
+        return json({message: "Enter a valid Cloudflare API token for the relay."}, 400);
+      }
+      try {
+        relay = await relayAccount(cloudflareToken);
+      } catch {
+        return json({message: "Cloudflare could not verify the token or workers.dev subdomain. Check the permissions and account shown in the form."}, 422);
+      }
+    }
     const deploymentKey = scope.workspaceId
       ? "workspace:" + scope.workspaceId + ":" + user
       : scope.projectId + ":" + scope.environmentId;
     const object = env.DEPLOYMENTS.get(env.DEPLOYMENTS.idFromName(deploymentKey));
     return object.fetch("https://internal/deploy", {
-      method: "POST", body: JSON.stringify({user, token, password, scope})
+      method: "POST", body: JSON.stringify({user, token, password, scope, relay, cloudflareToken})
     });
   }
 };
@@ -289,7 +371,7 @@ export class Deployment {
     if (this.running) return json({message: "This environment is already being configured."}, 409);
     this.running = true;
     try {
-      const {user, token, password, scope: requestedScope} = await request.json();
+      const {user, token, password, scope: requestedScope, relay, cloudflareToken} = await request.json();
       const existing = await this.storage.get("job");
       if (existing && requestedScope.workspaceId && existing.user === user && !existing.origin &&
           (!existing.stage || existing.stage === "projectCreate")) {
@@ -350,6 +432,18 @@ export class Deployment {
         stage = "tcpProxyCreate";
         await railway(token, stage, "mutation ($input: TCPProxyCreateInput!) { tcpProxyCreate(input: $input) { id } }",
           {input: {...target, applicationPort: 3128}});
+        if (relay) {
+          stage = "Cloudflare relay deployment";
+          const {url, bridgeToken} = await deployRelay(cloudflareToken, relay, "https://" + domain);
+          stage = "Railway relay configuration";
+          await railway(token, "relayURL", `mutation ($url: VariableUpsertInput!, $secret: VariableUpsertInput!) {
+            relayURL: variableUpsert(input: $url)
+            relaySecret: variableUpsert(input: $secret)
+          }`, {
+            url: {...scope, serviceId, skipDeploys: true, name: "MEOWWAY_RELAY_URL", value: url},
+            secret: {...scope, serviceId, skipDeploys: true, name: "MEOWWAY_RELAY_TOKEN", value: bridgeToken}
+          });
+        }
         stage = "serviceConnect";
         await railway(token, stage, "mutation ($id: String!, $input: ServiceConnectInput!) { serviceConnect(id: $id, input: $input) { id } }",
           {id: serviceId, input: {repo, branch: "main"}});
